@@ -396,14 +396,19 @@ def fallback(question, profile, history=None):
                 month_b
             )
 
+            if result["difference"] > 0:
+                comparison = f"{result['month_a']} is higher than {result['month_b']}"
+            elif result["difference"] < 0:
+                comparison = f"{result['month_a']} is lower than {result['month_b']}"
+            else:
+                comparison = f"{result['month_a']} and {result['month_b']} are equal"
+
             return (
                 f"Collections for {result['month_a']}: "
                 f"₹{result['collected_a']:,.2f}. "
                 f"Collections for {result['month_b']}: "
                 f"₹{result['collected_b']:,.2f}. "
-                f"Difference: "
-                f"₹{abs(result['difference']):,.2f} "
-                f"({result['direction']})."
+                f"{comparison} by ₹{abs(result['difference']):,.2f}."
             )
 
         if len(found) == 1:
