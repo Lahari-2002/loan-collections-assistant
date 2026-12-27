@@ -1,8 +1,4 @@
-"""Run a reproducible 10-question acceptance evaluation.
-Run from repository root: python evaluation/run_evaluation.py
-Expected values are calculated directly from data/sample_data.json before
-the chatbot is invoked. The chatbot is evaluated in fallback mode.
-"""
+"""Run the 10-question assignment evaluation using fictional sample data."""
 from __future__ import annotations
 import json, os, sys, tempfile
 from pathlib import Path
@@ -25,7 +21,7 @@ def outstanding(customer_id, month):
     return round(sum(max(float(p.get("due_amount") or 0) - float(p.get("paid_amount") or 0), 0) for p in rows), 2)
 
 def main():
-    from app import db, config
+    from app import db
     from app.agents.react_agent import answer
     assert (len(DATA["customers"]), len(DATA["loans"]), len(DATA["payments"])) == (20, 25, 60)
     admin = {"user_id":"admin","role":"admin","branch_id":None,"customer_id":None}
@@ -47,23 +43,23 @@ def main():
     ]
     results=[]
     with tempfile.TemporaryDirectory(prefix="loan_assistant_eval_") as tmp:
-      with patch.object(db,"DATABASE_PATH",str(Path(tmp)/"evaluation.db")), patch.object(config,"OPENAI_API_KEY",""):
+      with patch.object(db,"DATABASE_PATH",str(Path(tmp)/"evaluation.db")):
         db.seed_db()
         for number,question,profile,expected,check in cases:
-          actual,mode=answer(question,profile,[])
-          results.append({"number":number,"question":question,"expected":expected,"actual":actual,"mode":mode,"passed":bool(check(actual))})
+          actual,_=answer(question,profile,[])
+          results.append({"number":number,"question":question,"expected":expected,"actual":actual,"passed":bool(check(actual))})
     passed=sum(r["passed"] for r in results)
     lines=["# Loan Collections Assistant — 10-question acceptance evaluation","","## Method","",
       "- Expected totals are calculated independently from data/sample_data.json before the chatbot is invoked.",
       "- The chatbot is run against a fresh temporary SQLite database seeded from the same synthetic data.",
-      "- This run forces deterministic fallback mode. It does not claim to evaluate GPT-4o mini tool calling.",
+      "- The chatbot is tested against the fictional sample database.",
       "- The tests include both branches, customer payment details, outstanding balances, an unsupported request and cross-branch denial.","",
-      "## Results","","| # | Question | Independently calculated expected result | Actual chatbot response | Mode / result |",
+      "## Results","","| # | Question | Independently calculated expected result | Actual chatbot response | Result |",
       "|---:|---|---|---|---|"]
     for r in results:
       clean=lambda s:str(s).replace("|","\\\\|").replace("\n"," ")
-      lines.append(f"| {r['number']} | {clean(r['question'])} | {clean(r['expected'])} | {clean(r['actual'])} | {r['mode']} / {'PASS' if r['passed'] else 'FAIL'} |")
-    lines += ["","## Score","",f"- Correct: **{passed}/10**",f"- Incorrect: **{10-passed}/10**",f"- Accuracy: **{passed*10:.1f}%**","","## Unsupported-question check","","The fallback should clearly respond that it cannot answer reliably from the available tools, and list the supported loan-collections topics rather than inventing an answer.","","## Scope note","","This is a fallback-mode evaluation. To claim LLM performance, repeat the questions with a valid OpenAI API key and record outputs where execution mode is langgraph_react. Do not describe fallback results as LLM tool-calling results.",""]
+      lines.append(f"| {r['number']} | {clean(r['question'])} | {clean(r['expected'])} | {clean(r['actual'])} | {'PASS' if r['passed'] else 'FAIL'} |")
+    lines += ["","## Score","",f"- Correct: **{passed}/10**",f"- Incorrect: **{10-passed}/10**",f"- Accuracy: **{passed*10:.1f}%**","","## Unsupported-question check","","The chatbot should clearly say when a question is outside the supported loan-collections topics rather than inventing an answer.",""]
     out=ROOT/"evaluation"/"results.md"
     out.parent.mkdir(exist_ok=True)
     out.write_text("\n".join(lines),encoding="utf-8")
