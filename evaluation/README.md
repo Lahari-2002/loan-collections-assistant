@@ -2,11 +2,11 @@
 
 From the repository root, run:
 
-\`\`\`powershell
+```powershell
 python evaluation/run_evaluation.py
-\`\`\`
+```
 
-The script independently calculates expected totals from data/sample_data.json, creates a fresh temporary SQLite database, seeds the synthetic data, invokes the chatbot in deterministic fallback mode, checks the actual answers, and writes evaluation/results.md with all ten questions, expected answers, actual answers, modes, pass/fail results and the score.
+The script independently calculates expected totals from `data/sample_data.json`, creates a fresh temporary SQLite database, seeds the synthetic data, invokes the chatbot in deterministic fallback mode, checks the actual answers, and writes `evaluation/results.md` with all ten questions, expected answers, actual answers, execution modes, pass/fail results and the score.
 
 The temporary database is discarded after the run; the normal local database is not changed.
 
