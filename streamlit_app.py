@@ -123,8 +123,7 @@ if q:
         with st.chat_message("assistant"):
             st.markdown(reply)
 
-            with st.expander("Observability"):
-                st.write("Mode:", d["mode"])
+            with st.expander("Performance details"):
                 st.json(d["metrics"])
 
     except requests.Timeout:
