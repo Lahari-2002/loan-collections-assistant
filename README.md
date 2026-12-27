@@ -1,210 +1,111 @@
 # Loan Collections Assistant
 
-A secure, AI-powered loan collections chatbot demo built using synthetic banking data. The application contains 20 customers, 25 loans and 60 payment records across Hyderabad and Mumbai.
+A Python chatbot for exploring loan collections using fictional banking data.
 
-**This is an independent portfolio project. It contains no TCS code, customer data or credentials.**
+The sample database contains **20 customers, 25 loans and 60 payment records** across Hyderabad and Mumbai. No real customer or company data is used.
 
-## Key Features
+## Features
 
-- **Conversational assistant:** Ask natural-language questions about collections, loans and payments.
-- **AI agent:** LangGraph ReAct agent with fixed LangChain tools when an OpenAI API key is configured.
-- **Deterministic fallback:** Supports predefined queries without requiring an LLM API key.
-- **Backend:** FastAPI REST API with a Streamlit frontend.
-- **Database:** SQLite with parameterized queries.
-- **Authentication:** PBKDF2 password hashing and server-side session tokens.
-- **Login protection:** Configurable failed-login limits and temporary lockout.
-- **Role-based access control:** Admin, bank user and customer roles.
-- **Data isolation:** Branch-level and customer-level restrictions enforced in repository queries.
-- **Read-only analytics:** No arbitrary SQL execution or database mutation through chat.
-- **Observability:** Rotating logs, execution modes, latency and token/fallback metrics.
-- **Testing:** 30 passing automated tests.
+- Ask questions in plain English about collections, loans and payments.
+- View monthly collections and compare two months.
+- Check customer payment details and outstanding payment balances.
+- Restrict bank users to their own branch and customers to their own records.
+- Prevent changes or deletions through the chatbot.
+- Clearly respond when a question is not supported.
+- Login with Admin, Bank User or Customer access.
+- FastAPI backend, Streamlit interface and SQLite database.
 
-## Application Screenshots
+## Screenshots
 
-### Login Page
-![Login Page](screenshots/login.png)
+### Login
+![Login](screenshots/login.png)
 
-### Collections Analytics
-![Collections Analytics](screenshots/collection_analytics.png)
+### Collections
+![Collections](screenshots/collection_analytics.png)
 
-### Customer Payment Details
-![Customer Details](screenshots/customer_details.png)
+### Customer payment details
+![Customer details](screenshots/customer_details.png)
 
-### Branch-Level Access Control
-![Branch Limitations](screenshots/branch_limitations.png)
+### Branch access
+![Branch access](screenshots/branch_limitations.png)
 
-### Customer-Level Access Control
-![Customer Limitations](screenshots/customer_limitations.png)
+### Customer access
+![Customer access](screenshots/customer_limitations.png)
 
-### Input Validation and Security
-![Validations](screenshots/validations.png)
+### Validation
+![Validation](screenshots/validations.png)
 
-## Architecture
+## Run on Windows
 
-```text
-                 Streamlit Frontend
-                         |
-                         v
-                    FastAPI Backend
-                         |
-              Authentication Layer
-                         |
-               Chat Controller
-                         |
-                  LangGraph Agent
-                         |
-                  Fixed Tools
-                         |
-               Service / Repository
-                         |
-                  SQLite Database
-                         |
-                 Query Results
-                         |
-                Assistant Response
-```
-
-The LLM interprets user questions and selects from predefined tools. Financial calculations are performed by parameterized SQL queries, not invented or calculated by the language model.
-
-## Technology Stack
-
-| Component | Technology |
-|---|---|
-| Frontend | Streamlit |
-| Backend | FastAPI |
-| Language | Python |
-| Database | SQLite |
-| AI orchestration | LangGraph |
-| LLM integration | OpenAI API |
-| Tool integration | LangChain |
-| Authentication | PBKDF2, SHA-256 session-token hashing |
-| Validation | Pydantic |
-| Testing | Pytest |
-
-## Run Locally on Windows
-
-### 1. Create a virtual environment
+Open PowerShell in the project folder:
 
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
-```
-
-### 2. Install dependencies
-
-```powershell
 pip install -r requirements.txt
-```
-
-### 3. Configure environment variables
-
-```powershell
 Copy-Item .env.example .env
 ```
 
-Optionally configure your OpenAI API key in `.env` to enable ReAct mode.
-
-### 4. Start FastAPI
+Start the backend:
 
 ```powershell
 uvicorn app.main:app --reload
 ```
 
-### 5. Start Streamlit
-
-Open a second terminal, activate the same virtual environment and run:
+Open a second PowerShell window, activate the environment and start the frontend:
 
 ```powershell
+.\.venv\Scripts\Activate.ps1
 streamlit run streamlit_app.py
 ```
 
-Open the application:
+Open http://localhost:8501 in your browser.
 
-- Streamlit: http://localhost:8501
-- FastAPI documentation: http://127.0.0.1:8000/docs
+## Demo Login
 
-The database is initialized during API startup.
+| User | Password | Access |
+|---|---|---|
+| admin | Admin@123 | Hyderabad and Mumbai |
+| hyd_user | Hyd@123 | Hyderabad only |
+| mum_user | Mum@123 | Mumbai only |
+| customer_1 | Cust@123 | CUST001 only |
+| customer_11 | Cust@123 | CUST011 only |
 
-## Demo Credentials
-
-| User ID | Password | Role | Access |
-|---|---|---|---|
-| admin | Admin@123 | Admin | Both branches |
-| hyd_user | Hyd@123 | Bank user | Hyderabad |
-| mum_user | Mum@123 | Bank user | Mumbai |
-| customer_1 | Cust@123 | Customer | CUST001 |
-| customer_11 | Cust@123 | Customer | CUST011 |
-
-These credentials are for local demonstration only.
+These are sample credentials for local demonstration.
 
 ## Example Questions
 
 - Show monthly collections for December 2026.
 - Compare collections for November and December 2026.
-- How much does CUST001 still owe in November 2026?
+- How much does CUST001 still owe in December 2026?
 - Show payment details of customer CUST001.
 - Show loan details of customer CUST001.
 - Delete payment PAY0001.
 
-The assistant refuses database modification requests.
+The chatbot provides read-only information and refuses requests to change or delete records.
 
-## Collection Calculation
+## How Collections Are Calculated
 
-Monthly collections are calculated as:
+Monthly collections are the sum of amounts actually paid during the selected month, based on the payment date. Partial payments contribute only the amount received.
 
-`SUM(paid_amount)` grouped by the month of `paid_date`.
+Outstanding payment balance is calculated from the due amount minus the paid amount for records due in the selected month. It is not the full remaining loan principal.
 
-This measures money actually received, rather than scheduled payment amounts.
+## Tests
 
-Partial payments contribute only the amount received.
-
-Outstanding balances are calculated separately using due amounts minus paid amounts for payment records whose due dates fall in the selected month. This is a monthly payment balance, not the total outstanding loan principal.
-
-## Security
-
-- Authenticated identity and role come from the server-side session.
-- Customer users are restricted to their own customer records.
-- Bank users are restricted to their assigned branch.
-- Admin users can access both branches.
-- SQL queries use parameters.
-- Analytics connections use SQLite read-only mode.
-- No arbitrary user-provided SQL is executed.
-- Chat-based database mutations are refused.
-- Login attempts are temporarily locked after the configured failure threshold.
-- Passwords and bearer tokens are not written to application logs.
-
-## Observability
-
-The application includes rotating logs and in-process metrics for request and agent latency, execution modes, fallbacks and token usage when provider metadata is available.
-
-For production deployments, distributed tracing, centralized monitoring, alerting and durable audit logging would be additional requirements.
-
-## Run Tests
+Run the automated tests:
 
 ```powershell
 pytest -q
 ```
 
-**Current test result: 30 passed.**
-
-## Production Considerations
-
-This is a learning and portfolio demonstration, not production banking software.
-
-A production deployment would require additional controls, including enterprise identity management, MFA, stronger deployment secrets management, TLS, database-level permissions, encryption, PII protection, durable audit logging, distributed rate limiting, monitoring, model evaluation and resilience controls.
-
-## Author
-
-Developed as an independent AI and backend engineering portfolio project.
-
-## Acceptance Evaluation
-
-Run the reproducible 10-question evaluation from the repository root:
+Run the 10-question assignment evaluation:
 
 ```powershell
 python evaluation/run_evaluation.py
 ```
 
-The script independently calculates expected results from the synthetic seed data, runs the chatbot against a temporary database, and writes the actual responses and pass/fail score to `evaluation/results.md`. It does not alter the normal local database. See [the evaluation guide](evaluation/README.md) for methodology and scope.
+The evaluation checks answers against expected results calculated from the sample data. It also checks branch restrictions, unsupported questions and rejected delete requests. Results are saved to `evaluation/results.md`.
 
-**Evaluation scope:** the script deliberately tests deterministic fallback mode and does not claim to measure OpenAI / GPT-4o mini tool-calling performance. LLM-mode results must be run and recorded separately with a valid API key.
+## Note
+
+This is a portfolio demonstration using fictional data. It is not intended for real banking data or production banking use.
