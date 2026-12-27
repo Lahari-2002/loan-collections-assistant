@@ -61,14 +61,14 @@ def main():
       "## Results","","| # | Question | Independently calculated expected result | Actual chatbot response | Mode / result |",
       "|---:|---|---|---|---|"]
     for r in results:
-      clean=lambda s:str(s).replace("|","\\\\|").replace("\\n"," ")
+      clean=lambda s:str(s).replace("|","\\\\|").replace("\n"," ")
       lines.append(f"| {r['number']} | {clean(r['question'])} | {clean(r['expected'])} | {clean(r['actual'])} | {r['mode']} / {'PASS' if r['passed'] else 'FAIL'} |")
     lines += ["","## Score","",f"- Correct: **{passed}/10**",f"- Incorrect: **{10-passed}/10**",f"- Accuracy: **{passed*10:.1f}%**","","## Unsupported-question check","","The fallback should clearly respond that it cannot answer reliably from the available tools, and list the supported loan-collections topics rather than inventing an answer.","","## Scope note","","This is a fallback-mode evaluation. To claim LLM performance, repeat the questions with a valid OpenAI API key and record outputs where execution mode is langgraph_react. Do not describe fallback results as LLM tool-calling results.",""]
     out=ROOT/"evaluation"/"results.md"
     out.parent.mkdir(exist_ok=True)
-    out.write_text("\\n".join(lines),encoding="utf-8")
-    print("\\n".join(lines))
-    print(f"\\nWrote {out.relative_to(ROOT)}")
+    out.write_text("\n".join(lines),encoding="utf-8")
+    print("\n".join(lines))
+    print(f"\nWrote {out.relative_to(ROOT)}")
     return 0 if passed==10 else 1
 
 if __name__=="__main__":
