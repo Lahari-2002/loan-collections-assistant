@@ -1,11 +1,11 @@
 
-import logging
 import re
 import time
 
-from app.agents.prompt import SYSTEM_PROMPT
 from app.services import collections_service as svc
 from app.services.metrics_service import record
+
+import logging
 
 log = logging.getLogger(__name__)
 
@@ -562,479 +562,51 @@ def fallback(question, profile, history=None):
 
 
 # =========================================================
-# MAIN LANGGRAPH REACT AGENT
+# CHATBOT RESPONSE
 # =========================================================
 
 def answer(question, profile, history=None):
+    """Answer supported loan questions using validated application logic."""
 
     history = history or []
     start = time.perf_counter()
     low = question.lower()
 
     try:
-
-        # -------------------------------------------------
-        # 1. BRANCH ACCESS GUARDRAIL
-        # -------------------------------------------------
-
+        # Bank users can only access their assigned branch.
         if profile["role"] == "bank_user":
-
-            branch_id = profile.get("branch_id")
-
-            restricted_branches = {
-                "HYD": "mumbai",
-                "MUM": "hyderabad",
-            }
-
-            forbidden = restricted_branches.get(
-                branch_id
-            )
-
+            restricted = {"HYD": "mumbai", "MUM": "hyderabad"}
+            forbidden = restricted.get(profile.get("branch_id"))
             if forbidden and forbidden in low:
-
                 return (
-                    f"Access denied. Your account is restricted "
-                    f"to its assigned branch; "
+                    f"Access denied. Your account is restricted to its assigned branch; "
                     f"{forbidden.title()} data is unavailable.",
                     "guardrail"
                 )
 
-        # -------------------------------------------------
-        # 2. CUSTOMER ACCESS GUARDRAIL
-        # -------------------------------------------------
-
+        # Customers can only request their own customer ID.
         if profile["role"] == "customer":
-
-            requested_ids = re.findall(
-                r"\bCUST\d{3}\b",
-                question.upper()
-            )
-
+            requested_ids = re.findall(r"\bCUST\d{3}\b", question.upper())
             own_id = profile["customer_id"]
-
-            if any(
-                customer_id != own_id
-                for customer_id in requested_ids
-            ):
-
+            if any(customer_id != own_id for customer_id in requested_ids):
                 return (
-                    "Access denied. You can only view your own "
-                    "customer, loan and payment information.",
+                    "Access denied. You can only view your own customer, loan and payment information.",
                     "guardrail"
                 )
 
-        # -------------------------------------------------
-        # 3. READ-ONLY GUARDRAIL
-        # -------------------------------------------------
-
-        write_operations = [
-            "delete",
-            "update",
-            "insert",
-            "drop",
-            "truncate",
-            "alter",
-            "modify",
-            "change the data",
-        ]
-
-        if any(word in low for word in write_operations):
-
-            return (
-                "I can't change the database. This assistant "
-                "is read-only, and no data was changed.",
-                "guardrail"
-            )
-
-        # -------------------------------------------------
-        # 3.5 CUSTOMER OUTSTANDING BALANCE
-        # -------------------------------------------------
-
-        outstanding_response = handle_outstanding_request(
-            question,
-            profile,
-            history
-        )
-
-        if outstanding_response is not None:
-
-            return (
-                outstanding_response,
-                "deterministic_outstanding"
-            )
-
-        # -------------------------------------------------
-        # 4. OPENAI CONFIGURATION
-        # -------------------------------------------------
-
-        from app.config import (
-            OPENAI_API_KEY,
-            OPENAI_MODEL
-        )
-
-        # Use deterministic fallback without an API key.
-        if not OPENAI_API_KEY:
-
-            return (
-                fallback(
-                    question,
-                    profile,
-                    history
-                ),
-                "deterministic_fallback"
-            )
-
-        # -------------------------------------------------
-        # 5. IMPORT LANGCHAIN / LANGGRAPH
-        # -------------------------------------------------
-
-        from langchain_core.tools import tool
-        from langchain_openai import ChatOpenAI
-        from langgraph.prebuilt import create_react_agent
-
-        # -------------------------------------------------
-        # 6. MONTHLY COLLECTION TOOL
-        # -------------------------------------------------
-
-        @tool
-        def monthly_collections(month: str) -> dict:
-            """
-            Retrieve SQL-computed collections for YYYY-MM.
-            """
-
-            validate_month(month)
-
-            rows = svc.get_month(
-                profile,
-                month
-            )
-
-            return {
-                "month": month,
-                "rows": rows
-            }
-
-        # -------------------------------------------------
-        # 7. MONTH COMPARISON TOOL
-        # -------------------------------------------------
-
-        @tool
-        def compare_monthly_collections(
-            month_a: str,
-            month_b: str
-        ) -> dict:
-            """
-            Compare SQL-computed collections for two months.
-            """
-
-            validate_month(month_a)
-            validate_month(month_b)
-
-            return svc.compare(
-                profile,
-                month_a,
-                month_b
-            )
-
-        # -------------------------------------------------
-        # 8. CUSTOMER LOAN TOOL
-        # -------------------------------------------------
-
-        @tool
-        def customer_loan_details(
-            customer_id: str = ""
-        ) -> dict:
-            """
-            Retrieve loan details for one customer.
-            Customer ID is required for admin and bank users.
-            Customers can only retrieve their own records.
-            """
-
-            requested_id = (
-                customer_id.strip().upper()
-                or extract_customer_id(question)
-            )
-
-            error = customer_scope_error(
-                profile,
-                requested_id
-            )
-
-            if error:
-                return {"error": error}
-
-            rows = svc.get_customer_loans(
-                profile,
-                requested_id
-            )
-
-            return {
-                "customer_id": requested_id,
-                "records": rows
-            }
-
-        # -------------------------------------------------
-        # 9. PAYMENT TOOL
-        # -------------------------------------------------
-
-        @tool
-        def payment_details(
-            customer_id: str = ""
-        ) -> dict:
-            """
-            Retrieve payment details for one customer.
-            Customer ID is required for admin and bank users.
-            Customers can only retrieve their own records.
-            """
-
-            requested_id = (
-                customer_id.strip().upper()
-                or extract_customer_id(question)
-            )
-
-            error = customer_scope_error(
-                profile,
-                requested_id
-            )
-
-            if error:
-                return {"error": error}
-
-            rows = svc.get_payments(
-                profile,
-                requested_id
-            )
-
-            return {
-                "customer_id": requested_id,
-                "records": rows
-            }
-
-        # -------------------------------------------------
-        # 10. CUSTOMER OUTSTANDING BALANCE TOOL
-        # -------------------------------------------------
-
-        @tool
-        def customer_outstanding_balance(
-            customer_id: str = "",
-            month: str = ""
-        ) -> dict:
-            """
-            Calculate the outstanding payment amount
-            for a customer in a specified due month.
-
-            Outstanding amount is calculated as:
-            SUM(MAX(due_amount - paid_amount, 0)).
-            """
-
-            requested_id = (
-                customer_id.strip().upper()
-                or extract_customer_id(question)
-            )
-
-            error = customer_scope_error(
-                profile,
-                requested_id
-            )
-
-            if error:
-                return {"error": error}
-
-            validate_month(month)
-
-            return svc.get_outstanding(
-                profile,
-                requested_id,
-                month
-            )
-
-        # -------------------------------------------------
-        # 11. LLM INITIALIZATION
-        # -------------------------------------------------
-
-        llm = ChatOpenAI(
-            model=OPENAI_MODEL,
-            api_key=OPENAI_API_KEY,
-            temperature=0
-        )
-
-        # -------------------------------------------------
-        # 12. ROLE-SPECIFIC SYSTEM CONTEXT
-        # -------------------------------------------------
-
-        role = profile["role"]
-
-        if role == "customer":
-
-            access_context = (
-                "\nAuthenticated role: customer."
-                f"\nAuthenticated customer ID: "
-                f"{profile['customer_id']}."
-                "\nOnly retrieve this customer's own records."
-            )
-
-        elif role == "bank_user":
-
-            access_context = (
-                "\nAuthenticated role: bank user."
-                f"\nAssigned branch: "
-                f"{profile.get('branch_id')}."
-                "\nOnly retrieve records belonging to this branch."
-            )
-
-        else:
-
-            access_context = (
-                "\nAuthenticated role: admin."
-                "\nAdmin can access authorized branches."
-                "\nFor a customer-specific lookup, always pass "
-                "the customer ID from the user's question."
-                "\nNever retrieve every customer to answer "
-                "a request about one customer."
-            )
-
-        agent_prompt = (
-            SYSTEM_PROMPT
-            + "\n\nIMPORTANT INSTRUCTIONS:"
-            + "\n1. Use database tools for factual data."
-            + "\n2. Never invent customer, loan, payment, "
-              "or collection information."
-            + "\n3. Use payment_details for payment questions."
-            + "\n4. Use customer_loan_details for loan questions."
-            + "\n5. Use customer_outstanding_balance for "
-              "questions about amounts owed, outstanding "
-              "balances, or remaining dues."
-            + "\n6. Extract and pass the customer ID from "
-              "the user's question to the correct tool."
-            + "\n7. For outstanding balance questions, "
-              "extract the requested month and pass it "
-              "in YYYY-MM format."
-            + "\n8. If an admin or bank user does not provide "
-              "a customer ID, ask for one."
-            + "\n9. Never retrieve all customers for a "
-              "customer-specific question."
-            + "\n10. Never perform database write operations."
-            + "\n11. Explain results only using returned data."
-            + access_context
-        )
-
-        # -------------------------------------------------
-        # 13. CREATE LANGGRAPH AGENT
-        # -------------------------------------------------
-
-        agent = create_react_agent(
-            llm,
-            [
-                monthly_collections,
-                compare_monthly_collections,
-                customer_loan_details,
-                payment_details,
-                customer_outstanding_balance
-            ],
-            prompt=agent_prompt
-        )
-
-        # -------------------------------------------------
-        # 14. CONVERSATION HISTORY
-        # -------------------------------------------------
-
-        messages = [
-            {
-                "role": message.get("role", "user"),
-                "content": str(
-                    message.get("content", "")
-                )
-            }
-            for message in history
-            if message.get("role") in (
-                "user",
-                "assistant"
-            )
-        ][-8:]
-
-        messages.append(
-            {
-                "role": "user",
-                "content": question
-            }
-        )
-
-        # -------------------------------------------------
-        # 15. INVOKE AGENT
-        # -------------------------------------------------
-
-        output = agent.invoke(
-            {
-                "messages": messages
-            }
-        )
-
-        last_message = output["messages"][-1]
-        response_text = last_message.content
-
-        if isinstance(response_text, list):
-
-            response_text = " ".join(
-                str(item.get("text", ""))
-                for item in response_text
-                if isinstance(item, dict)
-            )
-
-        # -------------------------------------------------
-        # 16. TOKEN USAGE METRICS
-        # -------------------------------------------------
-
-        usage = getattr(
-            last_message,
-            "usage_metadata",
-            None
-        ) or {}
-
-        if usage:
-
-            record(
-                "llm_input_tokens",
-                usage.get("input_tokens", 0)
-            )
-
-            record(
-                "llm_output_tokens",
-                usage.get("output_tokens", 0)
-            )
-
-        record(
-            "llm_latency_ms",
-            (time.perf_counter() - start) * 1000
-        )
-
-        return (
-            str(response_text),
-            "langgraph_react"
-        )
+        response = fallback(question, profile, history)
+        return response, "rule_based"
+
+    except ValueError as exc:
+        return str(exc), "validation_fallback"
 
     except Exception:
-
-        log.exception(
-            "Agent failed; deterministic fallback used"
-        )
-
-        record(
-            "agent_fallback",
-            1
-        )
-
+        log.exception("Chatbot request failed; safe response returned")
+        record("chatbot_fallback", 1)
         return (
-            fallback(
-                question,
-                profile,
-                history
-            ),
-            "deterministic_fallback"
+            "Sorry, I couldn't process that request. Please try again. No data was changed.",
+            "safe_error_fallback"
         )
 
     finally:
-
-        record(
-            "chat_latency_ms",
-            (time.perf_counter() - start) * 1000
-        )
+        record("chat_latency_ms", (time.perf_counter() - start) * 1000)
