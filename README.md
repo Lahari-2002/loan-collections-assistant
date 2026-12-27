@@ -106,6 +106,4 @@ python evaluation/run_evaluation.py
 
 The evaluation checks answers against expected results calculated from the sample data. It also checks branch restrictions, unsupported questions and rejected delete requests. Results are saved to `evaluation/results.md`.
 
-## Note
 
-This is a portfolio demonstration using fictional data. It is not intended for real banking data or production banking use.
