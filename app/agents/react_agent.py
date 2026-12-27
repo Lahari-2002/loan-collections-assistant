@@ -1,4 +1,3 @@
-
 import logging
 import re
 import time
@@ -8,6 +7,52 @@ from app.services import collections_service as svc
 from app.services.metrics_service import record
 
 log = logging.getLogger(__name__)
+
+
+def _message_value(message, key, default=None):
+    """Read a history field from either a dict or a Pydantic message."""
+    if isinstance(message, dict):
+        return message.get(key, default)
+
+    value = getattr(message, key, default)
+    if value is not default:
+        return value
+
+    # Support Pydantic v2/v1-style model objects as a final fallback.
+    dump = getattr(message, "model_dump", None)
+    if callable(dump):
+        try:
+            return dump().get(key, default)
+        except Exception:
+            pass
+
+    dump = getattr(message, "dict", None)
+    if callable(dump):
+        try:
+            return dump().get(key, default)
+        except Exception:
+            pass
+
+    return default
+
+
+def _normalize_history(history):
+    """Convert dict/Pydantic chat messages into a consistent list of dicts."""
+    normalized = []
+
+    for message in history or []:
+        role = _message_value(message, "role", "user")
+        content = _message_value(message, "content", "")
+
+        if role not in ("user", "assistant"):
+            continue
+
+        normalized.append({
+            "role": role,
+            "content": str(content or "")
+        })
+
+    return normalized
 
 
 # =========================================================
@@ -127,7 +172,7 @@ def handle_outstanding_request(
     3. Customer ID from conversation history.
     """
 
-    history = history or []
+    history = _normalize_history(history)
     q = question.lower()
 
     outstanding_keywords = [
@@ -258,7 +303,7 @@ def handle_outstanding_request(
 
 def fallback(question, profile, history=None):
 
-    history = history or []
+    history = _normalize_history(history)
     q = question.lower()
 
     # -----------------------------------------------------
@@ -367,8 +412,7 @@ def fallback(question, profile, history=None):
 
             if len(found) > 1:
                 break
-
-    # -----------------------------------------------------
+                # -----------------------------------------------------
     # MONTHLY COLLECTIONS
     # -----------------------------------------------------
 
@@ -379,11 +423,12 @@ def fallback(question, profile, history=None):
             "collection",
             "how much",
             "different",
+            "compare",
+            "comparison",
         ]
     ):
 
         if len(found) >= 2:
-
             month_a = found[0]
             month_b = found[1]
 
@@ -396,18 +441,28 @@ def fallback(question, profile, history=None):
                 month_b
             )
 
+            amount_a = float(result["collected_a"])
+            amount_b = float(result["collected_b"])
+            difference = abs(amount_b - amount_a)
+
+            if amount_b > amount_a:
+                direction = f"higher than {month_a}"
+            elif amount_b < amount_a:
+                direction = f"lower than {month_a}"
+            else:
+                direction = f"the same as {month_a}"
+
             return (
-                f"Collections for {result['month_a']}: "
-                f"₹{result['collected_a']:,.2f}. "
-                f"Collections for {result['month_b']}: "
-                f"₹{result['collected_b']:,.2f}. "
+                f"Collections for {month_a}: "
+                f"₹{amount_a:,.2f}. "
+                f"Collections for {month_b}: "
+                f"₹{amount_b:,.2f}. "
                 f"Difference: "
-                f"₹{abs(result['difference']):,.2f} "
-                f"({result['direction']})."
+                f"₹{difference:,.2f} "
+                f"({direction})."
             )
 
         if len(found) == 1:
-
             month = found[0]
 
             validate_month(month)
@@ -567,7 +622,7 @@ def fallback(question, profile, history=None):
 
 def answer(question, profile, history=None):
 
-    history = history or []
+    history = _normalize_history(history)
     start = time.perf_counter()
     low = question.lower()
 
@@ -668,12 +723,12 @@ def answer(question, profile, history=None):
         # -------------------------------------------------
 
         from app.config import (
-            OPENAI_API_KEY,
-            OPENAI_MODEL
-        )
+    GOOGLE_API_KEY,
+    GEMINI_MODEL
+)
 
         # Use deterministic fallback without an API key.
-        if not OPENAI_API_KEY:
+        if not GOOGLE_API_KEY:
 
             return (
                 fallback(
@@ -689,7 +744,7 @@ def answer(question, profile, history=None):
         # -------------------------------------------------
 
         from langchain_core.tools import tool
-        from langchain_openai import ChatOpenAI
+        from langchain_google_genai import ChatGoogleGenerativeAI
         from langgraph.prebuilt import create_react_agent
 
         # -------------------------------------------------
@@ -735,8 +790,7 @@ def answer(question, profile, history=None):
                 month_a,
                 month_b
             )
-
-        # -------------------------------------------------
+                # -------------------------------------------------
         # 8. CUSTOMER LOAN TOOL
         # -------------------------------------------------
 
@@ -852,11 +906,11 @@ def answer(question, profile, history=None):
         # 11. LLM INITIALIZATION
         # -------------------------------------------------
 
-        llm = ChatOpenAI(
-            model=OPENAI_MODEL,
-            api_key=OPENAI_API_KEY,
-            temperature=0
-        )
+        llm = ChatGoogleGenerativeAI(
+    model=GEMINI_MODEL,
+    google_api_key=GOOGLE_API_KEY,
+    temperature=0
+)
 
         # -------------------------------------------------
         # 12. ROLE-SPECIFIC SYSTEM CONTEXT

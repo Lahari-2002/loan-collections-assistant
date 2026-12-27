@@ -26,3 +26,13 @@ LOGIN_MAX_ATTEMPTS = int(
 LOGIN_LOCKOUT_MINUTES = int(
     os.getenv("LOGIN_LOCKOUT_MINUTES", "5")
 )
+
+GOOGLE_API_KEY = os.getenv(
+    "GOOGLE_API_KEY",
+    os.getenv("GEMINI_API_KEY", "")
+)
+
+GEMINI_MODEL = os.getenv(
+    "GEMINI_MODEL",
+    "gemini-3.5-flash-lite"
+)

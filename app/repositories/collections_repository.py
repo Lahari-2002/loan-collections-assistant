@@ -7,6 +7,7 @@ import re
 # Access control
 # ---------------------------------------------------------
 
+
 def scope(profile):
     role = profile["role"]
 
@@ -14,12 +15,30 @@ def scope(profile):
         return "", []
 
     if role == "bank_user":
-        return " AND p.branch_id = ?", [profile["branch_id"]]
+        branch_id = profile["branch_id"]
+
+        return """
+            AND p.branch_id = ?
+            AND EXISTS (
+                SELECT 1
+                FROM customers c
+                WHERE c.customer_id = p.customer_id
+                  AND c.branch_id = ?
+            )
+            AND EXISTS (
+                SELECT 1
+                FROM loans l
+                WHERE l.loan_id = p.loan_id
+                  AND l.customer_id = p.customer_id
+                  AND l.branch_id = ?
+            )
+        """, [branch_id, branch_id, branch_id]
 
     if role == "customer":
         return " AND p.customer_id = ?", [profile["customer_id"]]
 
     raise PermissionError("Unknown user role.")
+
 
 
 def validate_customer_id(profile, customer_id):

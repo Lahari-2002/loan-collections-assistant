@@ -1,6 +1,7 @@
+
 import hashlib
 from datetime import datetime, timedelta, timezone
- 
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -26,57 +27,120 @@ def test_database(tmp_path_factory):
     temp_dir = tmp_path_factory.mktemp("security_tests")
     test_db_path = str(temp_dir / "test_security.db")
 
-    # Temporarily redirect both database configurations.
+    # Temporarily redirect database configuration.
     monkeypatch = pytest.MonkeyPatch()
     monkeypatch.setattr(config, "DATABASE_PATH", test_db_path)
     monkeypatch.setattr(db, "DATABASE_PATH", test_db_path)
 
     try:
         init_db()
-
-        c = connect()
+        conn = connect()
 
         # Branches
-        c.execute(
-            "INSERT INTO branches VALUES('HYD','Hyderabad')"
+        conn.execute(
+            "INSERT INTO branches VALUES('HYD', 'Hyderabad')"
         )
-        c.execute(
-            "INSERT INTO branches VALUES('MUM','Mumbai')"
+        conn.execute(
+            "INSERT INTO branches VALUES('MUM', 'Mumbai')"
         )
 
         # Customers
-        c.execute(
-            "INSERT INTO customers VALUES('CUST001','Hyd Customer','HYD','','','2026-01-01')"
+        conn.execute(
+            "INSERT INTO customers VALUES"
+            "('CUST001', 'Hyd Customer', 'HYD', '', '', '2026-01-01')"
         )
-        c.execute(
-            "INSERT INTO customers VALUES('CUST002','Diya Nair','HYD','','','2026-01-01')"
+        conn.execute(
+            "INSERT INTO customers VALUES"
+            "('CUST002', 'Diya Nair', 'HYD', '', '', '2026-01-01')"
         )
-        c.execute(
-            "INSERT INTO customers VALUES('CUST003','Mumbai Customer','MUM','','','2026-01-01')"
+        conn.execute(
+            "INSERT INTO customers VALUES"
+            "('CUST003', 'Mumbai Customer', 'MUM', '', '', '2026-01-01')"
+        )
+
+        # Loans
+        conn.execute(
+            """
+            INSERT INTO loans VALUES(
+                'L1', 'CUST001', 'HYD', 'Personal',
+                10000, 10, '2026-01-01', 12, 'ACTIVE'
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO loans VALUES(
+                'L2', 'CUST002', 'HYD', 'Home',
+                20000, 8, '2026-01-01', 24, 'ACTIVE'
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO loans VALUES(
+                'L3', 'CUST001', 'HYD', 'Vehicle',
+                15000, 9, '2026-01-01', 18, 'ACTIVE'
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO loans VALUES(
+                'L4', 'CUST003', 'MUM', 'Personal',
+                12000, 11, '2026-01-01', 12, 'ACTIVE'
+            )
+            """
         )
 
         # Payments
-        c.execute(
-            "INSERT INTO payments VALUES('P1','L1','CUST001','HYD','2026-12-01','2026-12-02',100,100,'PAID','UPI','R1','')"
+        conn.execute(
+            """
+            INSERT INTO payments VALUES(
+                'P1', 'L1', 'CUST001', 'HYD',
+                '2026-12-01', '2026-12-02',
+                100, 100, 'PAID', 'UPI', 'R1', ''
+            )
+            """
         )
-        c.execute(
-            "INSERT INTO payments VALUES('P2','L2','CUST002','HYD','2026-12-01','2026-12-02',200,200,'PAID','UPI','R2','')"
+        conn.execute(
+            """
+            INSERT INTO payments VALUES(
+                'P2', 'L2', 'CUST002', 'HYD',
+                '2026-12-01', '2026-12-02',
+                200, 200, 'PAID', 'UPI', 'R2', ''
+            )
+            """
         )
-        c.execute(
-            "INSERT INTO payments VALUES('P3','L3','CUST001','HYD','2027-01-10','2027-02-05',500,200,'PARTIAL','UPI','R3','')"
+        conn.execute(
+            """
+            INSERT INTO payments VALUES(
+                'P3', 'L3', 'CUST001', 'HYD',
+                '2027-01-10', '2027-02-05',
+                500, 200, 'PARTIAL', 'UPI', 'R3', ''
+            )
+            """
         )
-        c.execute(
-            "INSERT INTO payments VALUES('P4','L4','CUST003','MUM','2026-12-01','2026-12-02',300,300,'PAID','UPI','R4','')"
+        conn.execute(
+            """
+            INSERT INTO payments VALUES(
+                'P4', 'L4', 'CUST003', 'MUM',
+                '2026-12-01', '2026-12-02',
+                300, 300, 'PAID', 'UPI', 'R4', ''
+            )
+            """
         )
 
-        # Test user
-        c.execute(
-            "INSERT INTO users VALUES('hyd',?,'bank_user','HYD',NULL,1)",
+        # Hyderabad bank user
+        conn.execute(
+            """
+            INSERT INTO users
+            VALUES('hyd', ?, 'bank_user', 'HYD', NULL, 1)
+            """,
             (hash_password('pw'),)
         )
 
-        c.commit()
-        c.close()
+        conn.commit()
+        conn.close()
 
         yield
 
@@ -293,6 +357,7 @@ def test_chat_accepts_authenticated_request():
         assert "answer" in response.json()
         assert response.json()["answer"]
 
+
 # 16. Five failed attempts should block further login attempts
 def test_login_rate_limit():
     ip = "192.0.2.101"
@@ -337,7 +402,6 @@ def test_login_lockout_expiry():
     finally:
         conn.close()
 
-    # Expired lockout allows a fresh login.
     assert login("hyd", "pw", ip) is not None
 
 
@@ -348,13 +412,47 @@ def test_successful_login_resets_attempts():
     for _ in range(4):
         assert login("hyd", "wrong_password", ip) is None
 
-    # Successful login clears the previous failures.
+    # Successful login clears previous failures.
     assert login("hyd", "pw", ip) is not None
 
     # Four new failures should not cause a lockout.
     for _ in range(4):
         assert login("hyd", "wrong_password", ip) is None
 
-    # The fifth new failure should cause a lockout.
+    # Fifth new failure should cause a lockout.
     assert login("hyd", "wrong_password", ip) is None
     assert login("hyd", "pw", ip) is None
+
+
+# 19. A payment with a mismatched customer branch must not be counted
+def test_hyd_does_not_count_mismatched_branch_payment():
+    conn = connect()
+
+    try:
+        # This payment claims to belong to Hyderabad,
+        # but its customer and loan belong to Mumbai.
+        conn.execute(
+            """
+            INSERT INTO payments VALUES(
+                'P5', 'L4', 'CUST003', 'HYD',
+                '2026-12-01', '2026-12-02',
+                900, 900, 'PAID', 'UPI', 'R5', ''
+            )
+            """
+        )
+
+        conn.commit()
+
+    finally:
+        conn.close()
+
+    profile = {
+        'role': 'bank_user',
+        'branch_id': 'HYD',
+        'customer_id': None
+    }
+
+    result = monthly(profile, '2026-12')
+
+    # Only the two genuine Hyderabad payments are counted.
+    assert result[0]['collected'] == 300
