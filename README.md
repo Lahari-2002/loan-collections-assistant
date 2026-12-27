@@ -196,3 +196,15 @@ A production deployment would require additional controls, including enterprise 
 ## Author
 
 Developed as an independent AI and backend engineering portfolio project.
+
+## Acceptance Evaluation
+
+Run the reproducible 10-question evaluation from the repository root:
+
+```powershell
+python evaluation/run_evaluation.py
+```
+
+The script independently calculates expected results from the synthetic seed data, runs the chatbot against a temporary database, and writes the actual responses and pass/fail score to `evaluation/results.md`. It does not alter the normal local database. See [the evaluation guide](evaluation/README.md) for methodology and scope.
+
+**Evaluation scope:** the script deliberately tests deterministic fallback mode and does not claim to measure OpenAI / GPT-4o mini tool-calling performance. LLM-mode results must be run and recorded separately with a valid API key.
