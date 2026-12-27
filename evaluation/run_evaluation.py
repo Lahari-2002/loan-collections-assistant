@@ -36,7 +36,7 @@ def main():
     cases = [
       (1,"Show monthly collections for December 2026",admin,f"December 2026 collections = {money(dec)}",lambda a: money(dec) in a),
       (2,"Compare collections for November 2026 and December 2026",admin,f"November = {money(nov)}; December = {money(dec)}; difference = {money(abs(nov-dec))}",lambda a: all(v in a for v in (money(nov),money(dec),money(abs(nov-dec)),"higher"))),
-      (3,"Show monthly collections for October 2026",admin,f"October 2026 collections = {money(collected('2026-10'))}",lambda a: money(collected("2026-10")) in a),
+      (3,"What is the weather in Hyderabad today?",admin,"Unsupported request is clearly declined; no fabricated answer",lambda a:"can't answer reliably" in a.lower()),
       (4,"Show monthly collections for December 2026",hyd,f"Hyderabad December 2026 collections = {money(collected('2026-12','HYD'))}",lambda a: money(collected("2026-12","HYD")) in a),
       (5,"Show monthly collections for December 2026",mum,f"Mumbai December 2026 collections = {money(collected('2026-12','MUM'))}",lambda a: money(collected("2026-12","MUM")) in a),
       (6,"How much does CUST001 still owe in November 2026?",admin,f"CUST001 November 2026 outstanding = {money(outstanding('CUST001','2026-11'))}",lambda a: money(outstanding("CUST001","2026-11")) in a),
@@ -57,7 +57,7 @@ def main():
       "- Expected totals are calculated independently from data/sample_data.json before the chatbot is invoked.",
       "- The chatbot is run against a fresh temporary SQLite database seeded from the same synthetic data.",
       "- This run forces deterministic fallback mode. It does not claim to evaluate GPT-4o mini tool calling.",
-      "- The tests include both branches, customer payment details, outstanding balances, cross-branch denial and a rejected delete request.","",
+      "- The tests include both branches, customer payment details, outstanding balances, an unsupported request and cross-branch denial.","",
       "## Results","","| # | Question | Independently calculated expected result | Actual chatbot response | Mode / result |",
       "|---:|---|---|---|---|"]
     for r in results:
