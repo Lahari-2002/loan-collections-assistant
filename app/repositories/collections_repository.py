@@ -119,12 +119,16 @@ def compare(profile, month_a, month_b):
 # Customer loan details
 # ---------------------------------------------------------
 
+
 def customer_loans(profile, customer_id=None):
 
     customer_id = validate_customer_id(
         profile,
         customer_id
     )
+
+    # Validate role and obtain authorization scope.
+    where, args = scope(profile)
 
     query = """
         SELECT
@@ -141,32 +145,24 @@ def customer_loans(profile, customer_id=None):
         WHERE c.customer_id = ?
     """
 
-    args = [customer_id]
+    query_args = [customer_id]
 
-    # Bank users can only see customers in their branch.
     if profile["role"] == "bank_user":
         query += " AND c.branch_id = ?"
-        args.append(profile["branch_id"])
-
-    query += " ORDER BY c.customer_id, l.loan_id"
+        query_args.append(profile["branch_id"])
 
     conn = connect(True)
 
     try:
         rows = conn.execute(
             query,
-            args
+            query_args
         ).fetchall()
 
         return [dict(row) for row in rows]
 
     finally:
         conn.close()
-
-
-# ---------------------------------------------------------
-# Payment details
-# ---------------------------------------------------------
 
 def payments(profile, customer_id=None):
 

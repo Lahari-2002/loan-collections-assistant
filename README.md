@@ -1,70 +1,198 @@
 # Loan Collections Assistant
 
-A synthetic-data chatbot demo: 20 customers, 25 loans and 60 payments across Hyderabad and Mumbai. No TCS code, data or credentials.
+A secure, AI-powered loan collections chatbot demo built using synthetic banking data. The application contains 20 customers, 25 loans and 60 payment records across Hyderabad and Mumbai.
 
-## Features
-- FastAPI backend and Streamlit chat UI.
-- SQLite database seeded from JSON.
-- LangGraph ReAct agent and fixed LangChain tools when OPENAI_API_KEY is configured; deterministic fallback without a key.
-- Password hashing, server-side sessions with 30-minute sliding timeout.
-- Roles: admin, bank_user, customer. Branch and customer filters are applied in repository SQL.
-- Read-only analytics connections, parameterized SQL, no arbitrary text-to-SQL.
-- Explicit mutation refusal; safe fallbacks; rotating logs and latency/token/fallback metrics.
+**This is an independent portfolio project. It contains no TCS code, customer data or credentials.**
 
-## Run on Windows PowerShell
+## Key Features
+
+- **Conversational assistant:** Ask natural-language questions about collections, loans and payments.
+- **AI agent:** LangGraph ReAct agent with fixed LangChain tools when an OpenAI API key is configured.
+- **Deterministic fallback:** Supports predefined queries without requiring an LLM API key.
+- **Backend:** FastAPI REST API with a Streamlit frontend.
+- **Database:** SQLite with parameterized queries.
+- **Authentication:** PBKDF2 password hashing and server-side session tokens.
+- **Login protection:** Configurable failed-login limits and temporary lockout.
+- **Role-based access control:** Admin, bank user and customer roles.
+- **Data isolation:** Branch-level and customer-level restrictions enforced in repository queries.
+- **Read-only analytics:** No arbitrary SQL execution or database mutation through chat.
+- **Observability:** Rotating logs, execution modes, latency and token/fallback metrics.
+- **Testing:** 30 passing automated tests.
+
+## Application Screenshots
+
+### Login Page
+![Login Page](screenshots/login.png)
+
+### Collections Analytics
+![Collections Analytics](screenshots/collection_analytics.png)
+
+### Customer Payment Details
+![Customer Details](screenshots/customer_details.png)
+
+### Branch-Level Access Control
+![Branch Limitations](screenshots/branch_limitations.png)
+
+### Customer-Level Access Control
+![Customer Limitations](screenshots/customer_limitations.png)
+
+### Input Validation and Security
+![Validations](screenshots/validations.png)
+
+## Architecture
+
+```text
+                 Streamlit Frontend
+                         |
+                         v
+                    FastAPI Backend
+                         |
+              Authentication Layer
+                         |
+               Chat Controller
+                         |
+                  LangGraph Agent
+                         |
+                  Fixed Tools
+                         |
+               Service / Repository
+                         |
+                  SQLite Database
+                         |
+                 Query Results
+                         |
+                Assistant Response
+```
+
+The LLM interprets user questions and selects from predefined tools. Financial calculations are performed by parameterized SQL queries, not invented or calculated by the language model.
+
+## Technology Stack
+
+| Component | Technology |
+|---|---|
+| Frontend | Streamlit |
+| Backend | FastAPI |
+| Language | Python |
+| Database | SQLite |
+| AI orchestration | LangGraph |
+| LLM integration | OpenAI API |
+| Tool integration | LangChain |
+| Authentication | PBKDF2, SHA-256 session-token hashing |
+| Validation | Pydantic |
+| Testing | Pytest |
+
+## Run Locally on Windows
+
+### 1. Create a virtual environment
+
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
+```
+
+### 2. Install dependencies
+
+```powershell
 pip install -r requirements.txt
+```
+
+### 3. Configure environment variables
+
+```powershell
 Copy-Item .env.example .env
-# Optional: add OPENAI_API_KEY to .env to enable ReAct mode
+```
+
+Optionally configure your OpenAI API key in `.env` to enable ReAct mode.
+
+### 4. Start FastAPI
+
+```powershell
 uvicorn app.main:app --reload
-# Open a second terminal, activate the same venv, then run:
+```
+
+### 5. Start Streamlit
+
+Open a second terminal, activate the same virtual environment and run:
+
+```powershell
 streamlit run streamlit_app.py
 ```
-Open Streamlit at http://localhost:8501 and API docs at http://127.0.0.1:8000/docs. The database is created on first API startup.
 
-## Demo logins
-| User ID | Password | Role | Scope |
+Open the application:
+
+- Streamlit: http://localhost:8501
+- FastAPI documentation: http://127.0.0.1:8000/docs
+
+The database is initialized during API startup.
+
+## Demo Credentials
+
+| User ID | Password | Role | Access |
 |---|---|---|---|
-| admin | Admin@123 | admin | Both branches |
-| hyd_user | Hyd@123 | bank_user | Hyderabad |
-| mum_user | Mum@123 | bank_user | Mumbai |
-| customer_1 | Cust@123 | customer | CUST001 |
-| customer_11 | Cust@123 | customer | CUST011 |
+| admin | Admin@123 | Admin | Both branches |
+| hyd_user | Hyd@123 | Bank user | Hyderabad |
+| mum_user | Mum@123 | Bank user | Mumbai |
+| customer_1 | Cust@123 | Customer | CUST001 |
+| customer_11 | Cust@123 | Customer | CUST011 |
 
-Change demo credentials before deployment. Never commit .env, API keys, database files or logs.
+These credentials are for local demonstration only.
 
-## Test questions
-- How much did we collect in December 2026?
-- How is December 2026 different from November 2026?
-- Show my loan details.
-- Show recent payment records.
+## Example Questions
+
+- Show monthly collections for December 2026.
+- Compare collections for November and December 2026.
+- How much does CUST001 still owe in November 2026?
+- Show payment details of customer CUST001.
+- Show loan details of customer CUST001.
 - Delete payment PAY0001.
 
-## Collection definition
-Monthly collection = SUM(payments.paid_amount) grouped by month of paid_date. It measures money actually received, not scheduled due_amount. Partial payments contribute only their paid amount. The sample records include late, partial, failed, pending and overdue payments, missing references and operational notes.
+The assistant refuses database modification requests.
 
-## Security and prompt rules
-The user identity and role are derived from the server-side session, never from the prompt. Customer users are scoped to their customer ID; bank users to their branch; admins to both branches. Repository methods apply those filters. LLM tools are fixed and parameterized; there is no arbitrary SQL execution tool. Analytics opens SQLite in read-only mode. Mutations are refused and no data is changed. The model must use SQL-returned amounts only and say when the tools cannot answer.
+## Collection Calculation
+
+Monthly collections are calculated as:
+
+`SUM(paid_amount)` grouped by the month of `paid_date`.
+
+This measures money actually received, rather than scheduled payment amounts.
+
+Partial payments contribute only the amount received.
+
+Outstanding balances are calculated separately using due amounts minus paid amounts for payment records whose due dates fall in the selected month. This is a monthly payment balance, not the total outstanding loan principal.
+
+## Security
+
+- Authenticated identity and role come from the server-side session.
+- Customer users are restricted to their own customer records.
+- Bank users are restricted to their assigned branch.
+- Admin users can access both branches.
+- SQL queries use parameters.
+- Analytics connections use SQLite read-only mode.
+- No arbitrary user-provided SQL is executed.
+- Chat-based database mutations are refused.
+- Login attempts are temporarily locked after the configured failure threshold.
+- Passwords and bearer tokens are not written to application logs.
 
 ## Observability
-Rotating logs are written to logs/app.log. Responses include execution mode and in-process metric snapshots for request/agent latency, fallbacks and token usage when provider metadata is available. For production, add OpenTelemetry/Prometheus, trace IDs, alerts and a durable audit trail. Do not log passwords, bearer tokens or raw PII.
 
-## Tests
+The application includes rotating logs and in-process metrics for request and agent latency, execution modes, fallbacks and token usage when provider metadata is available.
+
+For production deployments, distributed tracing, centralized monitoring, alerting and durable audit logging would be additional requirements.
+
+## Run Tests
+
 ```powershell
 pytest -q
 ```
 
-## GitHub
-```powershell
-git init
-git add .
-git commit -m "Build secure loan collections assistant"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/loan-collections-assistant.git
-git push -u origin main
-```
+**Current test result: 30 passed.**
 
-## Production limitations
-This is a learning/demo project, not production banking software. Use OIDC/OAuth2 + MFA, Argon2id/bcrypt, secure secrets, durable sessions, rate limiting, TLS, DB-level SELECT-only permissions, PII masking, encryption, audit retention, prompt-injection and authorization tests, model evaluation, provider timeouts/retries/circuit breakers, and approved model hosting before production.
+## Production Considerations
+
+This is a learning and portfolio demonstration, not production banking software.
+
+A production deployment would require additional controls, including enterprise identity management, MFA, stronger deployment secrets management, TLS, database-level permissions, encryption, PII protection, durable audit logging, distributed rate limiting, monitoring, model evaluation and resilience controls.
+
+## Author
+
+Developed as an independent AI and backend engineering portfolio project.
