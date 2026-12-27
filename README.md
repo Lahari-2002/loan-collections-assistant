@@ -92,6 +92,8 @@ Outstanding payment balance is calculated from the due amount minus the paid amo
 
 ## Tests
 
+The project includes 30 automated checks for login, access restrictions, read-only behavior, API responses and chatbot handling.
+
 Run the automated tests:
 
 ```powershell
